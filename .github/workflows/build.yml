@@ -1,8 +1,7 @@
-name: Build Lizak Mod
+name: Build Minecraft Mod
 
 on:
   push:
-    branches: [ main ]
   workflow_dispatch:
 
 jobs:
@@ -10,18 +9,36 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Download Project
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
 
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Find Gradle Project
+        run: |
+          BUILD_DIR=$(find . -name settings.gradle -not -path '*/.gradle/*' -printf '%h\n' | head -n 1)
 
-      - run: gradle build
+          if [ -z "$BUILD_DIR" ]; then
+            echo "ERROR: settings.gradle not found!"
+            find . -maxdepth 4 -type f
+            exit 1
+          fi
 
-      - uses: actions/upload-artifact@v4
+          echo "BUILD_DIR=$BUILD_DIR" >> $GITHUB_ENV
+          echo "Found Gradle project: $BUILD_DIR"
+
+      - name: Build Mod
+        run: |
+          cd "$BUILD_DIR"
+          gradle build --stacktrace
+
+      - name: Upload Mod
+        uses: actions/upload-artifact@v4
         with:
-          name: lizak-mod-build
-          path: build/libs/*.jar
+          name: lizak-mod-jar
+          path: "**/build/libs/*.jar"
+          if-no-files-found: error
