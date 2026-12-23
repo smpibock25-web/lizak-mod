@@ -22,22 +22,40 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build Fabric Mod
+      - name: Extract ZIP Projects
         run: |
-          if [ -f ./gradlew ]; then
-            chmod +x ./gradlew
-            ./gradlew build
-          elif [ -f ./build.gradle ] || [ -f ./build.gradle.kts ]; then
-            gradle build
-          else
-            echo "ERROR: Gradle project not found"
+          mkdir -p extracted
+          find . -maxdepth 3 -type f -name '*.zip' \
+            ! -path './extracted/*' -print0 |
+          while IFS= read -r -d '' file; do
+            unzip -o "$file" -d extracted
+          done
+
+      - name: Find and Build Mod
+        run: |
+          BUILD_FILE=$(find . -type f \
+            \( -name build.gradle -o -name build.gradle.kts \) \
+            ! -path '*/.gradle/*' \
+            ! -path '*/build/*' | head -n 1)
+
+          if [ -z "$BUILD_FILE" ]; then
+            echo "ERROR: No Gradle project found"
             exit 1
           fi
 
-      - name: Upload Mod JAR
+          BUILD_DIR=$(dirname "$BUILD_FILE")
+          cd "$BUILD_DIR"
+
+          if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            ./gradlew build
+          else
+            gradle build
+          fi
+
+      - name: Upload Mod
         uses: actions/upload-artifact@v4
         with:
           name: Fabric-Mod
-          path: |
-            **/build/libs/*.jar
+          path: '**/build/libs/*.jar'
           if-no-files-found: error
